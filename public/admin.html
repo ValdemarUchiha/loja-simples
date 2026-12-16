@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel Admin — Loja Simples</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f4;
+      color: #111;
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1050px;
+      margin: 0 auto;
+    }
+    .topo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #111;
+      color: #fff;
+      padding: 15px 20px;
+      margin-bottom: 20px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .topo-acoes {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .topo a, .topo button {
+      color: #fff;
+      text-decoration: none;
+      border: 1px solid #fff;
+      background: transparent;
+      padding: 7px 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .caixa {
+      background: #fff;
+      border: 1px solid #ddd;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .login-caixa {
+      max-width: 400px;
+      margin: 50px auto;
+      background: #fff;
+      border: 1px solid #ddd;
+      padding: 24px;
+    }
+    .form-linha {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr auto;
+      gap: 10px;
+    }
+    input, select, button {
+      padding: 9px;
+      font-size: 14px;
+    }
+    .login-caixa input {
+      width: 100%;
+      box-sizing: border-box;
+      margin: 10px 0;
+      border: 1px solid #bbb;
+    }
+    button {
+      background: #111;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+    }
+    th, td {
+      border-bottom: 1px solid #ddd;
+      padding: 10px;
+      text-align: left;
+      font-size: 14px;
+    }
+    .alerta {
+      color: #b00020;
+      font-weight: bold;
+    }
+    .erro-login {
+      color: #b00020;
+      font-weight: bold;
+      margin-top: 8px;
+    }
+    .oculto {
+      display: none;
+    }
+    @media (max-width: 760px) {
+      .form-linha { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="tela-login" class="login-caixa">
+    <h2>Acesso Restrito</h2>
+    <p>Introduz a senha de administrador para gerir stock, clientes e pedidos.</p>
+    <input id="senha-admin" type="password" placeholder="Senha do administrador" onkeydown="if(event.key==='Enter') fazerLogin()" />
+    <button onclick="fazerLogin()" style="width:100%;">Entrar</button>
+    <div style="margin-top:12px;">
+      <a href="/" style="color:#111;font-size:14px;">Voltar à loja</a>
+    </div>
+    <div id="erro-login" class="erro-login"></div>
+  </div>
+
+  <div id="painel-conteudo" class="container oculto">
+    <div class="topo">
+      <strong>Painel do Administrador & Funcionários</strong>
+      <div class="topo-acoes">
+        <a href="/">Ver Loja</a>
+        <button onclick="sairAdmin()">Sair</button>
+      </div>
+    </div>
+
+    <div class="caixa">
+      <h2>Cadastrar Novo Produto</h2>
+      <div class="form-linha">
+        <input id="prod-nome" type="text" placeholder="Nome do produto" />
+        <input id="prod-preco" type="number" step="0.01" placeholder="Preço" />
+        <input id="prod-stock" type="number" placeholder="Stock inicial" />
+        <button onclick="criarProduto()">Adicionar</button>
+      </div>
+    </div>
+
+    <div class="caixa">
+      <h2>Pedidos Recebidos (Atendimento)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Cliente</th>
+            <th>Contacto / Endereço</th>
+            <th>Itens</th>
+            <th>Total</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tabela-pedidos">
+          <tr><td colspan="6">A carregar pedidos...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="caixa">
+      <h2>Produtos e Controlo de Stock</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Produto</th>
+            <th>Preço</th>
+            <th>Stock Atual</th>
+            <th>Atualizar Stock</th>
+          </tr>
+        </thead>
+        <tbody id="tabela-produtos">
+          <tr><td colspan="5">A carregar produtos...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="caixa">
+      <h2>Clientes Registados</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>E-mail</th>
+            <th>Telefone</th>
+            <th>Endereço</th>
+          </tr>
+        </thead>
+        <tbody id="tabela-clientes">
+          <tr><td colspan="4">A carregar clientes...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const CHAVE_TOKEN = 'loja_admin_token';
+    let intervaloPedidos = null;
+
+    function obterToken() {
+      return sessionStorage.getItem(CHAVE_TOKEN) || '';
+    }
+
+    function headersAdmin() {
+      return {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + obterToken()
+      };
+    }
+
+    function mostrarPainel() {
+      document.getElementById('tela-login').classList.add('oculto');
+      document.getElementById('painel-conteudo').classList.remove('oculto');
+      carregarTudo();
+      if (!intervaloPedidos) {
+        intervaloPedidos = setInterval(() => {
+          if (obterToken()) carregarPedidos();
+        }, 15000);
+      }
+    }
+
+    function mostrarLogin(mensagemErro = '') {
+      sessionStorage.removeItem(CHAVE_TOKEN);
+      if (intervaloPedidos) {
+        clearInterval(intervaloPedidos);
+        intervaloPedidos = null;
+      }
+      document.getElementById('painel-conteudo').classList.add('oculto');
+      document.getElementById('tela-login').classList.remove('oculto');
+      document.getElementById('erro-login').textContent = mensagemErro;
+    }
+
+    async function fazerLogin() {
+      const senha = document.getElementById('senha-admin').value;
+      const erroDiv = document.getElementById('erro-login');
+      erroDiv.textContent = '';
+
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senha })
+      });
+
+      const dados = await res.json();
+      if (!dados.ok) {
+        erroDiv.textContent = dados.erro || 'Falha ao iniciar sessão.';
+        return;
+      }
+
+      sessionStorage.setItem(CHAVE_TOKEN, dados.token);
+      document.getElementById('senha-admin').value = '';
+      mostrarPainel();
+    }
+
+    function sairAdmin() {
+      mostrarLogin('');
+    }
+
+    async function carregarTudo() {
+      await Promise.all([carregarProdutos(), carregarPedidos(), carregarClientes()]);
+    }
+
+    async function carregarProdutos() {
+      const res = await fetch('/api/produtos');
+      const dados = await res.json();
+      const tbody = document.getElementById('tabela-produtos');
+      const lista = dados.produtos || [];
+
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5">Nenhum produto cadastrado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map(p => `
+        <tr>
+          <td>${p.id}</td>
+          <td>${p.nome}</td>
+          <td>${Number(p.preco).toFixed(2)}</td>
+          <td class="${p.stock <= 5 ? 'alerta' : ''}">${p.stock} ${p.stock <= 5 ? '(Baixo)' : ''}</td>
+          <td>
+            <input id="stock-${p.id}" type="number" value="${p.stock}" style="width:75px;" />
+            <button onclick="atualizarStock(${p.id})">Guardar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function criarProduto() {
+      const nome = document.getElementById('prod-nome').value.trim();
+      const preco = document.getElementById('prod-preco').value;
+      const stock = document.getElementById('prod-stock').value;
+
+      if (!nome) return alert('Escreve o nome do produto.');
+
+      const res = await fetch('/api/produtos', {
+        method: 'POST',
+        headers: headersAdmin(),
+        body: JSON.stringify({ nome, preco, stock })
+      });
+
+      if (res.status === 401) return mostrarLogin('Sessão expirada. Entra novamente.');
+      const dados = await res.json();
+      if (!dados.ok) return alert('Erro: ' + dados.erro);
+
+      document.getElementById('prod-nome').value = '';
+      document.getElementById('prod-preco').value = '';
+      document.getElementById('prod-stock').value = '';
+      carregarProdutos();
+    }
+
+    async function atualizarStock(id) {
+      const novoStock = document.getElementById(`stock-${id}`).value;
+      const res = await fetch(`/api/produtos/${id}/stock`, {
+        method: 'PATCH',
+        headers: headersAdmin(),
+        body: JSON.stringify({ stock: novoStock })
+      });
+      if (res.status === 401) return mostrarLogin('Sessão expirada. Entra novamente.');
+      const dados = await res.json();
+      if (!dados.ok) return alert('Erro: ' + dados.erro);
+      carregarProdutos();
+    }
+
+    async function carregarPedidos() {
+      const res = await fetch('/api/pedidos', {
+        headers: headersAdmin()
+      });
+      if (res.status === 401) return mostrarLogin('Sessão expirada. Entra novamente.');
+      const dados = await res.json();
+      const tbody = document.getElementById('tabela-pedidos');
+      const lista = dados.pedidos || [];
+
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6">Nenhum pedido recebido ainda.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map(ped => `
+        <tr>
+          <td>#${ped.id}</td>
+          <td><strong>${ped.cliente_nome}</strong></td>
+          <td>${ped.cliente_telefone || '-'}<br /><small>${ped.cliente_endereco || ''}</small></td>
+          <td>${ped.resumo_itens}</td>
+          <td>${Number(ped.total).toFixed(2)}</td>
+          <td>
+            <select onchange="mudarEstado(${ped.id}, this.value)">
+              <option value="pendente" ${ped.estado === 'pendente' ? 'selected' : ''}>Pendente</option>
+              <option value="preparando" ${ped.estado === 'preparando' ? 'selected' : ''}>A Preparar</option>
+              <option value="entregue" ${ped.estado === 'entregue' ? 'selected' : ''}>Entregue</option>
+              <option value="cancelado" ${ped.estado === 'cancelado' ? 'selected' : ''}>Cancelado</option>
+            </select>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function mudarEstado(id, estado) {
+      const res = await fetch(`/api/pedidos/${id}/estado`, {
+        method: 'PATCH',
+        headers: headersAdmin(),
+        body: JSON.stringify({ estado })
+      });
+      if (res.status === 401) return mostrarLogin('Sessão expirada. Entra novamente.');
+      if (estado === 'cancelado') {
+        carregarProdutos();
+      }
+    }
+
+    async function carregarClientes() {
+      const res = await fetch('/api/clientes', {
+        headers: headersAdmin()
+      });
+      if (res.status === 401) return mostrarLogin('Sessão expirada. Entra novamente.');
+      const dados = await res.json();
+      const tbody = document.getElementById('tabela-clientes');
+      const lista = dados.clientes || [];
+
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4">Nenhum cliente registado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map(c => `
+        <tr>
+          <td>${c.nome}</td>
+          <td>${c.email}</td>
+          <td>${c.telefone || '-'}</td>
+          <td>${c.endereco || '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    if (obterToken()) {
+      mostrarPainel();
+    } else {
+      mostrarLogin('');
+    }
+  </script>
+</body>
+</html>

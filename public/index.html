@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loja Simples — Pedidos e Stock</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f4;
+      color: #111;
+      margin: 0;
+      padding: 20px;
+    }
+    .topo {
+      max-width: 1000px;
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #fff;
+      padding: 15px 20px;
+      border: 1px solid #ddd;
+    }
+    .topo a {
+      color: #111;
+      text-decoration: none;
+      font-weight: bold;
+      border: 1px solid #111;
+      padding: 8px 12px;
+    }
+    .grid {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+    }
+    .caixa {
+      background: #fff;
+      padding: 18px;
+      border: 1px solid #ddd;
+    }
+    .produto {
+      border-bottom: 1px solid #eee;
+      padding: 12px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .produto:last-child {
+      border-bottom: none;
+    }
+    input, button {
+      padding: 9px;
+      font-size: 14px;
+      margin-top: 6px;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid #bbb;
+    }
+    button {
+      background: #111;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #999;
+      cursor: not-allowed;
+    }
+    .item-carrinho {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #eee;
+      font-size: 14px;
+    }
+    .msg {
+      margin-top: 10px;
+      font-weight: bold;
+    }
+    @media (max-width: 760px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topo">
+    <strong>Loja Simples</strong>
+    <a href="/admin.html">Painel Admin</a>
+  </div>
+
+  <div class="grid">
+    <div class="caixa">
+      <h2>Produtos disponíveis</h2>
+      <div id="lista-produtos">A carregar produtos...</div>
+    </div>
+
+    <div class="caixa">
+      <h2>O meu pedido</h2>
+      <div id="carrinho">Carrinho vazio.</div>
+      <p><strong>Total:</strong> <span id="total">0.00</span></p>
+
+      <hr />
+      <h3>Dados do cliente</h3>
+      <input id="nome" type="text" placeholder="Seu nome completo" required />
+      <input id="email" type="email" placeholder="Seu e-mail (opcional)" />
+      <input id="telefone" type="text" placeholder="Seu telefone / WhatsApp" />
+      <input id="endereco" type="text" placeholder="Endereço de entrega" />
+      <button id="btn-finalizar" onclick="finalizarPedido()">Finalizar Pedido</button>
+      <div id="mensagem" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    let produtos = [];
+    let carrinho = [];
+
+    async function carregarProdutos() {
+      const res = await fetch('/api/produtos');
+      const dados = await res.json();
+      produtos = dados.produtos || [];
+      renderProdutos();
+    }
+
+    function renderProdutos() {
+      const div = document.getElementById('lista-produtos');
+      if (produtos.length === 0) {
+        div.innerHTML = '<p>Ainda não há produtos cadastrados. Vai ao <strong>Painel Admin</strong> para adicionar o primeiro produto.</p>';
+        return;
+      }
+
+      div.innerHTML = produtos.map(p => `
+        <div class="produto">
+          <div>
+            <strong>${p.nome}</strong><br />
+            <span>Preço: ${Number(p.preco).toFixed(2)}</span> |
+            <span>Stock: ${p.stock}</span>
+          </div>
+          <button onclick="adicionar(${p.id})" ${p.stock <= 0 ? 'disabled' : ''}>
+            ${p.stock > 0 ? 'Adicionar' : 'Sem stock'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function adicionar(id) {
+      const prod = produtos.find(p => p.id === id);
+      if (!prod || prod.stock <= 0) return;
+
+      const existente = carrinho.find(item => item.produto_id === id);
+      if (existente) {
+        if (existente.quantidade >= prod.stock) {
+          alert('Limite de stock atingido para este produto.');
+          return;
+        }
+        existente.quantidade += 1;
+      } else {
+        carrinho.push({
+          produto_id: prod.id,
+          nome: prod.nome,
+          preco: Number(prod.preco),
+          quantidade: 1
+        });
+      }
+      renderCarrinho();
+    }
+
+    function remover(id) {
+      carrinho = carrinho.filter(item => item.produto_id !== id);
+      renderCarrinho();
+    }
+
+    function renderCarrinho() {
+      const div = document.getElementById('carrinho');
+      const totalSpan = document.getElementById('total');
+
+      if (carrinho.length === 0) {
+        div.innerHTML = 'Carrinho vazio.';
+        totalSpan.textContent = '0.00';
+        return;
+      }
+
+      let total = 0;
+      div.innerHTML = carrinho.map(item => {
+        const subtotal = item.preco * item.quantidade;
+        total += subtotal;
+        return `
+          <div class="item-carrinho">
+            <span>${item.nome} (${item.quantidade}x) - ${subtotal.toFixed(2)}</span>
+            <button onclick="remover(${item.produto_id})">X</button>
+          </div>
+        `;
+      }).join('');
+
+      totalSpan.textContent = total.toFixed(2);
+    }
+
+    async function finalizarPedido() {
+      const msg = document.getElementById('mensagem');
+      const btn = document.getElementById('btn-finalizar');
+      const cliente_nome = document.getElementById('nome').value.trim();
+      const cliente_email = document.getElementById('email').value.trim();
+      const cliente_telefone = document.getElementById('telefone').value.trim();
+      const cliente_endereco = document.getElementById('endereco').value.trim();
+
+      msg.textContent = '';
+
+      if (!cliente_nome) {
+        msg.textContent = 'Por favor, preenche o teu nome.';
+        return;
+      }
+      if (carrinho.length === 0) {
+        msg.textContent = 'Adiciona pelo menos um produto ao pedido.';
+        return;
+      }
+
+      btn.disabled = true;
+
+      try {
+        const resCliente = await fetch('/api/clientes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome: cliente_nome,
+            email: cliente_email,
+            telefone: cliente_telefone,
+            endereco: cliente_endereco
+          })
+        });
+
+        const dadosCliente = await resCliente.json();
+        if (!dadosCliente.ok) {
+          msg.textContent = 'Aviso ao guardar cliente: ' + dadosCliente.erro;
+        }
+
+        const res = await fetch('/api/pedidos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cliente_nome,
+            cliente_telefone,
+            cliente_endereco,
+            itens: carrinho
+          })
+        });
+
+        const resultado = await res.json();
+        if (!resultado.ok) {
+          msg.textContent = 'Erro: ' + resultado.erro;
+          return;
+        }
+
+        msg.textContent = 'Pedido enviado com sucesso! O stock foi atualizado.';
+        carrinho = [];
+        renderCarrinho();
+        await carregarProdutos();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    carregarProdutos();
+  </script>
+</body>
+</html>
